@@ -3,7 +3,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { cleanEffect, describeForAI, sqName } from './engine.js';
 
-const MODEL = process.env.CLAUDE_MODEL || 'claude-opus-5-5';
+const MODEL = 'claude-haiku-5-5';
 let client = null;
 let aiDisabled = process.env.WISH_AI === 'off';
 if (!aiDisabled) {
@@ -79,13 +79,7 @@ async function askClaude(text, s, color) {
     system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
     messages: [{ role: 'user', content: user }],
   };
-  let resp;
-  try {
-    resp = await client.beta.messages.create({ ...base, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' });
-  } catch (e) {
-    if (e && e.status === 400) resp = await client.messages.create(base);
-    else throw e;
-  }
+  const resp = await client.messages.create(base);
   if (resp.stop_reason === 'refusal') throw new Error('refusal');
   const out = resp.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
   return extractJson(out);
