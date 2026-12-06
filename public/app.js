@@ -111,6 +111,7 @@ function onState(m) {
 function showScreen(name) {
   $('home').classList.toggle('hidden', name !== 'home');
   $('game').classList.toggle('hidden', name !== 'game');
+  if (name === 'home') $('btnInvite').classList.add('hidden');
   window.scrollTo(0, 0);
 }
 function goHome() {
@@ -137,12 +138,17 @@ function buildBoard() {
   boardEl.dataset.flip = flip() ? '1' : '0';
 }
 
+const pieceSrc = (owner, kind) => `/pieces/${owner === 'b' ? 'b' : 'w'}${kind}.svg`;
 function pieceNode(p, extraCls = '') {
   const n = el('div', `pc ${p.owner}${p.special ? ' special' : ''}${p.frozen ? ' frozen' : ''} ${extraCls}`);
-  if (p.icon || p.kind === 'X') {
-    const t = el('div', 'tok', p.icon || '✨');
-    n.appendChild(t);
-  } else n.appendChild(el('span', 'g', GLYPH[p.kind] + '︎'));
+  if (p.kind === 'X' || p.owner === 'n') {
+    n.appendChild(el('div', 'tok', p.icon || '✨'));
+  } else {
+    const img = el('div', 'img');
+    img.style.backgroundImage = `url(${pieceSrc(p.owner, p.kind)})`;
+    n.appendChild(img);
+    if (p.icon) n.appendChild(el('div', 'emo', p.icon));
+  }
   const b = [];
   if (p.shield) b.push('🛡' + (p.shield > 1 ? p.shield : ''));
   if (p.frozen) b.push('❄');
@@ -186,6 +192,7 @@ function render() {
     }
   }
   knownIds = newIds;
+  animateLastMove(g, bySq);
   for (const f of g.fx || []) {
     const d = squares[f.sq]; if (!d) continue;
     const fx = el('div', 'fx ' + f.kind); d.appendChild(fx);
@@ -194,27 +201,59 @@ function render() {
   renderBars(); renderStatus(); renderWishCard(); renderLog(); renderInfo(); renderOverlay();
 }
 
+// Плавный сдвиг фигуры с поля from на поле to после нового хода.
+let animatedMove = null, animReady = false;
+function animateLastMove(g, bySq) {
+  const lm = g.lastMove;
+  const key = lm ? `${g.ply}:${lm.from}:${lm.to}` : null;
+  if (!animReady) { animReady = true; animatedMove = key; return; }
+  if (!lm || key === animatedMove) return;
+  animatedMove = key;
+  if (lm.from === lm.to || !bySq[lm.to]) return;
+  const node = squares[lm.to] && squares[lm.to].querySelector('.pc');
+  if (!node) return;
+  const fx = FILES.indexOf(lm.from[0]), fy = +lm.from[1] - 1, tx = FILES.indexOf(lm.to[0]), ty = +lm.to[1] - 1;
+  const s = flip() ? -1 : 1;
+  const dx = (fx - tx) * s * 100, dy = -(fy - ty) * s * 100;
+  if (Math.abs(dx) > 800 || Math.abs(dy) > 800) return;
+  node.style.transform = `translate(${dx}%, ${dy}%)`;
+  node.getBoundingClientRect();
+  node.classList.add('moving');
+  node.style.transform = '';
+  setTimeout(() => node.classList.remove('moving'), 200);
+}
+
 function renderBars() {
   const g = S.game;
   const top = flip() ? 'w' : 'b', bottom = opp(top);
+  $('btnInvite').classList.toggle('hidden', !!S.local);
   for (const [id, c] of [['barTop', top], ['barBottom', bottom]]) {
     const bar = $(id);
     bar.replaceChildren();
-    bar.classList.toggle('active', g.phase === 'play' && g.turn === c && !g.result);
-    bar.appendChild(el('div', 'swatch ' + c, c === 'w' ? '♔' : '♚'));
-    const nm = el('div');
+    bar.className = 'player-bar ' + c;
+    const wishing = (g.phase === 'wish' || g.phase === 'resolving') && g.wisher === c;
+    const active = !g.result && ((g.phase === 'play' && g.turn === c) || wishing);
+    bar.classList.toggle('active', active);
+    const ava = el('div', 'ava ' + c);
+    const img = el('img'); img.src = pieceSrc(c, 'K'); img.alt = ''; ava.appendChild(img);
+    bar.appendChild(ava);
+    const nm = el('div', 'who');
     nm.appendChild(el('div', 'pname', S.local ? colorName(c) : S.names[c] || (controls(c) ? 'Вы' : me ? 'Соперник' : 'Игрок')));
     const tag = S.local ? 'за одним экраном' : controls(c) ? `${colorName(c)} · вы` : colorName(c);
     nm.appendChild(el('div', 'ptag', tag));
     bar.appendChild(nm);
+    const right = el('div', 'right');
     if (!S.local) {
       const on = S.online[c];
       const joined = c === 'w' ? S.joined.w : S.joined.b;
       const o = el('div', 'online' + (on ? ' on' : ''));
       o.appendChild(el('i'));
       o.appendChild(document.createTextNode(on ? 'в сети' : joined ? 'не в сети' : 'ждём'));
-      bar.appendChild(o);
+      right.appendChild(o);
     }
+    const win = g.result && g.result.winner === c;
+    right.appendChild(el('div', 'turn', win ? '🏆' : wishing ? '✨ желание' : active ? (g.check && g.turn === c ? 'шах!' : 'ход') : '—'));
+    bar.appendChild(right);
   }
 }
 const opp = (c) => (c === 'w' ? 'b' : 'w');
@@ -265,6 +304,7 @@ function renderWishCard() {
   const card = $('wishCard');
   const was = !card.classList.contains('hidden');
   card.classList.toggle('hidden', !show);
+  document.body.classList.toggle('has-sheet', show);
   clearInterval(timerInt);
   if (!show) return;
   card.querySelector('h3').textContent = S.local ? `✨ Желание ${g.wisher === 'w' ? 'белых' : 'чёрных'}` : '✨ Ваше желание';
@@ -273,7 +313,10 @@ function renderWishCard() {
     const ideas = $('ideas'); ideas.replaceChildren();
     const pick = [...IDEAS].sort(() => Math.random() - 0.5).slice(0, 5);
     for (const t of pick) { const b = el('button', '', t); b.type = 'button'; b.onclick = () => { $('wishText').value = t; $('wishText').focus(); }; ideas.appendChild(b); }
-    setTimeout(() => $('wishText').focus(), 50);
+    setTimeout(() => {
+      if (innerWidth >= 600 && innerWidth < 900 && innerHeight > innerWidth) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (matchMedia('(hover: hover)').matches) $('wishText').focus({ preventScroll: true });
+    }, 50);
     $('btnWish').disabled = false;
   }
   const tick = () => {
@@ -384,7 +427,11 @@ function overBox() {
   const b = el('div', 'ov-box reveal');
   const win = g.result.winner;
   const iWon = win && controls(win) && !S.local;
-  b.appendChild(el('div', 'big-icon', !win ? '🤝' : S.local ? (win === 'w' ? '♔' : '♚') : iWon ? '🏆' : me ? '🕯️' : '♛'));
+  const icon = el('div', 'big-icon');
+  if (!win) icon.textContent = '🤝';
+  else if (S.local || !me) { const im = el('img'); im.src = pieceSrc(win, 'K'); im.alt = ''; icon.appendChild(im); }
+  else icon.textContent = iWon ? '🏆' : '🏳️';
+  b.appendChild(icon);
   b.appendChild(el('h2', '', !win ? 'Ничья' : S.local ? `${colorName(win)} победили` : iWon ? 'Победа!' : me ? 'Поражение' : `${colorName(win)} победили`));
   b.appendChild(el('p', '', g.result.reason));
   const row = el('div', 'row');
@@ -407,7 +454,7 @@ function showReveal(w) {
   revealOpen = true;
   overlay(() => {
     const b = el('div', 'ov-box reveal');
-    b.appendChild(el('p', '', `✨ Желание ${w.by === 'w' ? 'белых' : 'чёрных'}`));
+    b.appendChild(el('div', 'kicker', `✨ Желание ${w.by === 'w' ? 'белых' : 'чёрных'}`));
     b.appendChild(el('div', 'wish-quote', `«${w.text}»`));
     b.appendChild(el('div', 'reveal-title', w.title));
     if (w.flavor) b.appendChild(el('p', '', w.flavor));
@@ -537,11 +584,36 @@ function fillPassives(target) {
   target.replaceChildren();
   for (const p of PASSIVES) {
     const d = el('div', 'passive');
-    d.appendChild(el('div', 'glyph', GLYPH[p.k] + '︎'));
+    const im = el('img'); im.src = pieceSrc('w', p.k); im.alt = ''; d.appendChild(im);
     const t = el('div');
     const h = el('h4', '', p.name + ' · '); h.appendChild(el('span', '', p.p)); t.appendChild(h);
     t.appendChild(el('p', '', p.d));
     d.appendChild(t); target.appendChild(d);
+  }
+}
+
+// Декоративная доска на главной: середина партии с парой «желаний».
+function buildHero() {
+  const box = $('heroBoard');
+  const pos = {
+    a8: 'bR', c8: 'bB', e8: 'bK', f8: 'bB', h8: 'bR', a7: 'bP', b7: 'bP', c7: 'bP', f7: 'bP', g7: 'bP', h7: 'bP',
+    c6: 'bN', d6: 'bP', e5: 'bP', f6: 'X:🐉:b', c4: 'wB', e4: 'wP', d4: 'X:🎀:w', f3: 'wN',
+    a2: 'wP', b2: 'wP', c2: 'wP', f2: 'wP', g2: 'wP', h2: 'wP', a1: 'wR', c1: 'wB', d1: 'wQ', e1: 'wK', h1: 'wR',
+  };
+  const terr = { d5: 'lava', g5: 'ice' };
+  for (let r = 7; r >= 0; r--) for (let f = 0; f < 8; f++) {
+    const sq = FILES[f] + (r + 1);
+    const d = el('div', 'sq ' + ((f + r) % 2 ? 'l' : 'd'));
+    if (sq === 'f3' || sq === 'g1') d.classList.add('last');
+    if (terr[sq]) d.appendChild(el('div', 'terrain ' + terr[sq]));
+    if (f === 0) d.appendChild(el('span', 'coord rank', String(r + 1)));
+    if (r === 0) d.appendChild(el('span', 'coord file', FILES[f]));
+    const v = pos[sq];
+    if (v) {
+      const [a, icon, o] = v.split(':');
+      d.appendChild(a === 'X' ? pieceNode({ kind: 'X', owner: o, icon }) : pieceNode({ kind: v[1], owner: v[0] }));
+    }
+    box.appendChild(d);
   }
 }
 
@@ -553,6 +625,7 @@ function startGame(local) {
 }
 
 function init() {
+  buildHero();
   fillPassives($('passiveGrid'));
   fillPassives($('rulesPassives'));
   const tl = $('terrainList');
@@ -587,8 +660,9 @@ function init() {
   let resignArmed = false, resignT;
   $('btnResign').onclick = () => {
     if (!S || S.game.result || !me) return;
-    if (!resignArmed) { resignArmed = true; $('btnResign').textContent = 'Точно сдаться?'; resignT = setTimeout(() => { resignArmed = false; $('btnResign').textContent = 'Сдаться'; }, 3000); return; }
-    clearTimeout(resignT); resignArmed = false; $('btnResign').textContent = 'Сдаться';
+    const label = (t) => { $('btnResign').lastChild.textContent = ' ' + t; };
+    if (!resignArmed) { resignArmed = true; label('Точно сдаться?'); resignT = setTimeout(() => { resignArmed = false; label('Сдаться'); }, 3000); return; }
+    clearTimeout(resignT); resignArmed = false; label('Сдаться');
     send({ t: 'resign' });
   };
 

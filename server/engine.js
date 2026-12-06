@@ -366,6 +366,7 @@ export function doMove(s, color, from, to, promo) {
       s.board[r.y][r.x] = null; r.x = m.rookTo; s.board[r.y][r.x] = r.id; r.moved = true;
       log(s, `${color === 'w' ? 'Белые' : 'Чёрные'} рокируются.`, 'move');
     }
+    if (!tid && !m.castle && !m.dash) log(s, `${color === 'w' ? 'Белые' : 'Чёрные'}: ${p.icon ? p.icon + ' ' : ''}${p.name} ${fromSq}–${to}`, 'move');
     if (m.dash) { p.dashUsed = true; log(s, `👑 Король ${COLOR_NAME[color]} совершает Рывок на ${to}.`, 'effect'); }
     if (m.dbl) s.ep = { x: m.x, y: color === 'w' ? m.y - 1 : m.y + 1, owner: color, victim: p.id };
     if (m.promo) {

@@ -5,59 +5,70 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Шахматы желаний</title>
   <meta name="description" content="Шахматы, где у каждой фигуры есть характер, а каждые пять ходов сбывается любое желание. Играйте с другом онлайн.">
-  <meta name="theme-color" content="#0e0f14">
+  <meta name="theme-color" content="#262421">
   <meta property="og:title" content="Шахматы желаний">
   <meta property="og:description" content="Загадай дракона, цундере или тетрадь смерти — и оно появится на доске.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;700&family=Noto+Sans+Symbols+2&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=2">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="preload" as="image" href="/pieces/wN.svg">
+  <link rel="stylesheet" href="/style.css?v=3">
 </head>
 <body>
-  <div class="bg-glow" aria-hidden="true"></div>
+  <header class="topbar">
+    <button class="logo" id="toHome" title="На главную">
+      <img src="/pieces/wN.svg" alt=""><span>Шахматы <b>желаний</b></span>
+    </button>
+    <div class="top-actions" id="topActions">
+      <button class="chip hidden" id="btnInvite" title="Скопировать ссылку-приглашение">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M10.6 13.4a1 1 0 0 1 0-1.4l3.5-3.5a3 3 0 1 1 4.2 4.2l-2 2a1 1 0 1 1-1.4-1.4l2-2a1 1 0 1 0-1.4-1.4L12 13.4a1 1 0 0 1-1.4 0Zm2.8-2.8a1 1 0 0 1 0 1.4l-3.5 3.5a3 3 0 1 1-4.2-4.2l2-2a1 1 0 0 1 1.4 1.4l-2 2a1 1 0 1 0 1.4 1.4l3.5-3.5a1 1 0 0 1 1.4 0Z"/></svg>
+        <span id="roomCode">-----</span>
+      </button>
+      <button class="icon-btn" id="btnRules" title="Правила" aria-label="Правила">?</button>
+      <button class="icon-btn" id="btnSound" title="Звук" aria-label="Звук">🔊</button>
+    </div>
+  </header>
 
   <!-- Главная -->
   <main id="home" class="screen">
     <section class="hero">
-      <div class="hero-mark" aria-hidden="true"><span>♞</span><i>✦</i></div>
-      <h1>Шахматы <em>желаний</em></h1>
-      <p class="lead">У каждой фигуры — свой характер. Каждые пять ходов один из игроков загадывает желание, и оно сбывается прямо на доске: дракон, цундере, тетрадь смерти — что угодно.</p>
-      <div class="start-card">
-        <label class="field">
-          <span>Ваше имя</span>
-          <input id="nameInput" maxlength="20" placeholder="Например, Магнус" autocomplete="nickname">
-        </label>
-        <button id="btnOnline" class="btn primary big">Играть с другом</button>
-        <button id="btnLocal" class="btn ghost">Вдвоём за одним экраном</button>
-        <p class="hint">Вы получите ссылку — отправьте её другу, и партия начнётся.</p>
+      <div class="hero-board" id="heroBoard" aria-hidden="true"></div>
+      <div class="hero-text">
+        <h1>Шахматы, где сбываются <span class="accent">желания</span></h1>
+        <p class="lead">У каждой фигуры свой характер. Каждые пять ходов один из игроков загадывает желание, и оно появляется на доске: дракон, цундере, тетрадь смерти — что угодно.</p>
+        <div class="start">
+          <label class="field">
+            <span>Ваше имя</span>
+            <input id="nameInput" maxlength="20" placeholder="Например, Магнус" autocomplete="nickname">
+          </label>
+          <button id="btnOnline" class="btn primary big">
+            <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M16 11a4 4 0 1 0-3.5-6A5 5 0 0 1 14 8.5 5 5 0 0 1 12.6 12 4 4 0 0 0 16 11Zm-7 1a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-3.3 0-7 1.7-7 4v2h14v-2c0-2.3-3.7-4-7-4Zm7 0c-.5 0-1 0-1.6.1A5 5 0 0 1 17 18v2h5v-2c0-2.3-3.7-4-6-4Z"/></svg>
+            <span><b>Играть с другом</b><small>Ссылка-приглашение</small></span>
+          </button>
+          <button id="btnLocal" class="btn secondary big">
+            <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5v2h3a1 1 0 1 1 0 2H8a1 1 0 1 1 0-2h3v-2H6a2 2 0 0 1-2-2V5Z"/></svg>
+            <span><b>Вдвоём за одним экраном</b><small>Передавайте устройство</small></span>
+          </button>
+        </div>
       </div>
     </section>
 
-    <section class="how">
-      <div class="how-item"><b>1</b><h3>Обычные шахматы…</h3><p>Ходы, шах и мат — всё как вы привыкли. Победа — мат или падение короля.</p></div>
-      <div class="how-item"><b>2</b><h3>…с пассивками</h3><p>Пешки бьют вперёд, ладьи таранят, а взявший ферзя погибает вместе с ним.</p></div>
-      <div class="how-item"><b>3</b><h3>…и желаниями</h3><p>Каждые 5 ходов игроки по очереди пишут желание. Джинн воплощает его на доске.</p></div>
+    <section class="features">
+      <div class="feature"><span class="f-ico">♟</span><h3>Обычные шахматы</h3><p>Шах, мат, рокировка — всё как вы привыкли. Побеждает тот, кто поставит мат или сразит короля.</p></div>
+      <div class="feature"><span class="f-ico">⚔</span><h3>Пассивки фигур</h3><p>Пешки бьют вперёд, ладьи таранят, а взявший ферзя погибает вместе с ним.</p></div>
+      <div class="feature"><span class="f-ico">✨</span><h3>Желания</h3><p>Каждые 5 ходов игроки по очереди пишут желание, и ИИ-джинн воплощает его на доске.</p></div>
     </section>
 
     <section class="passives">
       <h2>Характеры фигур</h2>
       <div class="passive-grid" id="passiveGrid"></div>
     </section>
-    <footer class="foot">Шахматы желаний · играйте честно, желайте смело</footer>
+    <footer class="foot">Шахматы желаний</footer>
   </main>
 
   <!-- Игра -->
   <main id="game" class="screen hidden">
-    <header class="topbar">
-      <button class="logo" id="toHome" title="На главную"><span>♞</span> Шахматы <em>желаний</em></button>
-      <div class="top-actions">
-        <button class="chip" id="btnInvite" title="Скопировать ссылку-приглашение"><span class="dot"></span><span id="roomCode">-----</span></button>
-        <button class="icon-btn" id="btnRules" title="Правила">?</button>
-        <button class="icon-btn" id="btnSound" title="Звук">🔊</button>
-      </div>
-    </header>
-
     <div class="layout">
       <section class="board-col">
         <div class="player-bar" id="barTop"></div>
@@ -69,7 +80,7 @@
       </section>
 
       <aside class="side">
-        <div class="card status-card">
+        <div class="panel status-card">
           <div class="status-line" id="statusLine">Подключение…</div>
           <div class="wish-meter">
             <div class="pips" id="pips"></div>
@@ -77,7 +88,7 @@
           </div>
         </div>
 
-        <div class="card wish-card hidden" id="wishCard">
+        <div class="panel wish-card hidden" id="wishCard">
           <div class="wish-head">
             <h3>✨ Ваше желание</h3>
             <span class="timer" id="wishTimer">2:00</span>
@@ -90,17 +101,18 @@
           </div>
         </div>
 
-        <div class="card info-card" id="infoCard">
-          <div class="info-empty">Нажмите на фигуру или клетку, чтобы узнать о ней.</div>
-        </div>
+        <div class="panel info-card" id="infoCard"></div>
 
-        <div class="card log-card">
-          <h3>Летопись</h3>
+        <div class="panel log-card">
+          <div class="panel-title">Летопись</div>
           <ol class="log" id="log"></ol>
         </div>
 
         <div class="side-actions">
-          <button class="btn ghost small" id="btnResign">Сдаться</button>
+          <button class="btn ghost small" id="btnResign">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M5 21V4a1 1 0 0 1 1-1h9l.4 2H20a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-6l-.4-2H7v7H5Z"/></svg>
+            Сдаться
+          </button>
         </div>
       </aside>
     </div>
@@ -109,7 +121,7 @@
   <!-- Модальные окна -->
   <div class="modal hidden" id="rulesModal" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
     <div class="modal-box wide">
-      <button class="close" data-close>×</button>
+      <button class="close" data-close aria-label="Закрыть">×</button>
       <h2 id="rulesTitle">Правила</h2>
       <p>Обычные шахматные правила: шах, мат, рокировка, взятие на проходе, превращение пешки. Партию выигрывает тот, кто поставит мат или сразит вражеского короля.</p>
       <h3>Пассивки фигур</h3>
@@ -137,6 +149,6 @@
 
   <div class="toast hidden" id="toast"></div>
 
-  <script src="/app.js?v=2" type="module"></script>
+  <script src="/app.js?v=3" type="module"></script>
 </body>
 </html>

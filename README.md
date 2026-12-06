@@ -40,3 +40,7 @@ npm test
 ```
 
 Прогоняет 60 случайных партий с желаниями и проверяет, что движок не ломается.
+
+## Фигуры
+
+Изображения фигур — набор «cburnett» (Colin M.L. Burnett, лицензия GPLv2+), взят из проекта lichess chessground. Подробности в `public/pieces/LICENSE.txt`.
