@@ -50,6 +50,25 @@ const STD = {
   K: [{ v: ALL }],
 };
 
+export const ART_KEYS = ['dragon', 'girl', 'kaiju', 'zombie', 'ninja', 'cat', 'dog', 'unicorn', 'bomb', 'angel', 'demon', 'ghost',
+  'robot', 'wizard', 'knight', 'slime', 'giant', 'ufo', 'shinigami', 'princess', 'shadow', 'soldier', 'phoenix', 'kraken',
+  'vampire', 'spirit', 'skeleton', 'fox', 'snake', 'wolf', 'notebook', 'boy', 'witch', 'chicken', 'tree', 'golem', 'catgirl', 'nerd'];
+export const SCENES = ['flyover', 'fire', 'meteor', 'lightning', 'explosion', 'snow', 'quake', 'hearts', 'sakura', 'darkness', 'holy',
+  'portal', 'rain', 'laser', 'confetti', 'slash', 'smoke', 'wave', 'tornado', 'sparkle', 'ghosts', 'stars', 'flash', 'notebook',
+  'bubbles', 'leaves', 'money', 'music', 'poison', 'blackhole'];
+export const AMBIENTS = ['snow', 'rain', 'embers', 'sakura', 'hearts', 'darkness', 'stars', 'ghosts', 'leaves', 'bubbles', 'money', 'music', 'confetti', 'storm', 'poison'];
+export const STYLES = ['fire', 'bite', 'slash', 'laser', 'lightning', 'explode', 'magic', 'stomp', 'heart', 'ice', 'poison', 'notebook', 'shot', 'smoke'];
+export const TRAILS = ['fire', 'smoke', 'sparkle', 'hearts', 'ice', 'shadow', 'stars', 'leaves', 'bubbles', 'poison'];
+const SCENE_SET = new Set(SCENES), AMB_SET = new Set(AMBIENTS), STYLE_SET = new Set(STYLES), TRAIL_SET = new Set(TRAILS), ART_SET = new Set(ART_KEYS);
+
+export function cleanSvg(v) {
+  if (typeof v !== 'string') return '';
+  const t = v.trim();
+  if (!/^<svg[\s>]/i.test(t) || t.length > 9000 || !/<\/svg>\s*$/i.test(t)) return '';
+  if (/<script|<foreignObject|<iframe|<image|<use|<a[\s>]|\son\w+\s*=|javascript:|data:|@import|href\s*=|url\(\s*['"]?(?!#)/i.test(t)) return '';
+  return t;
+}
+
 const TERRAIN = {
   wall: 'Стена: через неё нельзя пройти и на неё нельзя встать.',
   lava: 'Лава: фигура, оставшаяся здесь после хода, сгорает. Король сюда не ступит.',
@@ -66,7 +85,7 @@ export function newGame() {
     terrain: [...Array(8)].map(() => Array(8).fill(null)),
     turn: 'w', ply: 0, nextId: 1, ep: null, skip: { w: 0, b: 0 }, delayed: [],
     log: [], logId: 0, wishCount: 0, phase: 'play', wisher: null, result: null,
-    lastMove: null, fx: [], passes: 0, lastWish: null,
+    lastMove: null, fx: [], passes: 0, lastWish: null, ambient: [],
   };
   const back = ['R', 'N', 'B', 'Q', 'K', 'B', 'N', 'R'];
   for (let x = 0; x < 8; x++) {
@@ -95,6 +114,8 @@ function addPiece(s, def, owner, x, y) {
     lifetime: def.lifetime || null, disobey: def.disobey || 0,
     triggers: def.triggers || [], tick: 0, moved: false, dashUsed: false,
     special: !!def.special,
+    art: def.art || '', svg: def.svg || '', big: !!def.big, trail: def.trail || '', attack: def.attack || '',
+    quotes: def.quotes || [],
   };
   s.pieces[id] = p;
   s.board[y][x] = id;
@@ -328,8 +349,9 @@ export function doMove(s, color, from, to, promo) {
   s.ep = null;
 
   if (p.disobey > 0 && !inCheck(s, color) && Math.random() < p.disobey) {
-    log(s, `${p.icon ? p.icon + ' ' : ''}${p.name} отказывается ходить: «${REFUSALS[rnd(REFUSALS.length)]}» Ход потерян.`, 'trigger');
-    s.fx.push({ sq: from, kind: 'refuse' });
+    const line = p.quotes.length && Math.random() < 0.5 ? p.quotes[rnd(p.quotes.length)] : REFUSALS[rnd(REFUSALS.length)];
+    log(s, `${p.icon ? p.icon + ' ' : ''}${p.name} отказывается ходить: «${line}» Ход потерян.`, 'trigger');
+    s.fx.push({ sq: from, kind: 'refuse' }, { kind: 'say', sq: from, text: line, mood: 'angry' });
     s.lastMove = { from, to: from };
     endPly(s, color);
     return null;
@@ -350,6 +372,7 @@ export function doMove(s, color, from, to, promo) {
     }
     const wasQ = t.kind === 'Q';
     const tLabel = label(t);
+    if (p.attack) s.fx.push({ kind: 'kill', style: p.attack, from: fromSq, to: sqName(t.x, t.y) });
     killPiece(s, tid, null);
     log(s, `${label(p)} берёт: ${tLabel}.`, 'capture');
     if (wasQ && s.pieces[p.id] && !s.result) {
@@ -377,6 +400,8 @@ export function doMove(s, color, from, to, promo) {
     p.moved = true;
   }
   s.lastMove = { from: fromSq, to };
+  if (s.pieces[p.id] && (p.trail || p.big)) s.fx.push({ kind: 'fly', id: p.id, from: fromSq, to, trail: p.trail });
+  if (s.pieces[p.id] && p.quotes.length && Math.random() < 0.4) s.fx.push({ kind: 'say', sq: to, text: p.quotes[rnd(p.quotes.length)] });
   endPly(s, color);
   return null;
 }
@@ -411,6 +436,8 @@ function endPly(s, color) {
     const t = s.terrain[y][x];
     if (t && t.ttl != null && --t.ttl <= 0) s.terrain[y][x] = null;
   }
+  // атмосфера
+  s.ambient = (s.ambient || []).filter((a) => (a.ttl == null ? true : --a.ttl > 0));
   // отложенные эффекты
   const due = [];
   s.delayed = s.delayed.filter((d) => (--d.plies <= 0 ? (due.push(d), false) : true));
@@ -466,6 +493,38 @@ function startTurn(s) {
 
 /* ───────────── желания ───────────── */
 
+// Уровни смягчения: 1 — без прямого вреда, 2 — без новых фигур, 3 — только зрелище.
+function softenOps(ops, level) {
+  const HARM = new Set(['destroy', 'convert', 'teleport', 'skipTurn', 'swap', 'wander']);
+  const SPAWN = new Set(['spawn', 'transform', 'buff', 'terrain', 'clearTerrain']);
+  const out = [];
+  for (const op of ops || []) {
+    if (op.op === 'delay') { const inner = softenOps(op.ops, level); if (inner.length) out.push({ ...op, ops: inner }); continue; }
+    if (HARM.has(op.op)) continue;
+    if (level >= 2 && SPAWN.has(op.op)) {
+      if ((op.op === 'spawn' || op.op === 'transform') && op.piece && level === 2) out.push({ op: 'scene', effect: 'flyover', art: op.piece.art, svg: op.piece.svg });
+      continue;
+    }
+    if (level >= 1 && (op.op === 'spawn' || op.op === 'transform') && op.piece) {
+      out.push({ ...op, piece: { ...op.piece, triggers: op.piece.triggers.map((t) => ({ ...t, ops: softenOps(t.ops, 1) })).filter((t) => t.ops.length) } });
+      continue;
+    }
+    out.push(op);
+  }
+  if (level >= 3 && !out.some((o) => o.op === 'scene')) out.push({ op: 'scene', effect: 'sparkle', at: { zone: 'any', count: 6 } });
+  return out;
+}
+
+function findHero(ops) {
+  for (const op of ops || []) {
+    if ((op.op === 'spawn' || op.op === 'transform') && op.piece && (op.piece.art || op.piece.svg || op.piece.icon)) {
+      return { art: op.piece.art, svg: op.piece.svg, icon: op.piece.icon, name: op.piece.name };
+    }
+    if (op.op === 'scene' && (op.art || op.svg)) return { art: op.art, svg: op.svg, icon: '', name: '' };
+  }
+  return null;
+}
+
 export function wishTimeout(s) {
   if (s.phase !== 'wish' && s.phase !== 'resolving') return;
   log(s, `${s.wisher === 'w' ? 'Белые' : 'Чёрные'} не загадали желание.`, 'sys');
@@ -477,22 +536,21 @@ export function wishTimeout(s) {
 export function applyWish(s, color, text, effect) {
   const snap = structuredClone(s);
   s.fx = [];
-  log(s, `✨ Желание ${COLOR_NAME[color]}: «${text}»`, 'wish');
-  if (effect.title) log(s, `${effect.title}${effect.flavor ? ' — ' + effect.flavor : ''}`, 'wishres');
-  const ctx = { owner: color, src: null, depth: 0, budget: { spawn: 5, destroy: 3, ops: 40 } };
-  try { execOps(s, effect.ops, ctx); } catch (e) { console.error('wish exec', e); }
-  let broken = false;
-  if (s.result || !findKing(s, 'w') || !findKing(s, 'b')) broken = true;
-  else if (inCheck(s, opp(s.turn))) broken = true;
-  else if (inCheck(s, s.turn) && legalMoves(s, s.turn).length === 0) broken = true;
-  if (broken) {
-    for (const k of Object.keys(s)) delete s[k];
-    Object.assign(s, snap);
-    s.fx = [];
+  // Желание исполняется всегда: если оно мгновенно решает партию, исполняется всё более мягкая версия.
+  const levels = [effect.ops, softenOps(effect.ops, 1), softenOps(effect.ops, 2), softenOps(effect.ops, 3)];
+  let level = 0;
+  for (; level < levels.length; level++) {
+    if (level > 0) { for (const k of Object.keys(s)) delete s[k]; Object.assign(s, structuredClone(snap)); s.fx = []; }
     log(s, `✨ Желание ${COLOR_NAME[color]}: «${text}»`, 'wish');
-    log(s, 'Мироздание отвергло желание: оно бы мгновенно решило исход партии.', 'wishres');
+    if (effect.title) log(s, `${effect.title}${effect.flavor ? ' — ' + effect.flavor : ''}`, 'wishres');
+    const ctx = { owner: color, src: null, depth: 0, budget: { spawn: 6, destroy: 3, ops: 40 } };
+    try { execOps(s, levels[level], ctx); } catch (e) { console.error('wish exec', e); }
+    const broken = s.result || !findKing(s, 'w') || !findKing(s, 'b') || inCheck(s, opp(s.turn)) || (inCheck(s, s.turn) && legalMoves(s, s.turn).length === 0);
+    if (!broken) break;
   }
-  s.lastWish = { by: color, text, title: effect.title || 'Желание', flavor: broken ? 'Мироздание отвергло это желание.' : effect.flavor || '', id: s.wishCount };
+  if (level > 0) log(s, 'Мироздание немного смягчило желание, чтобы партия не закончилась в одно мгновение.', 'sys');
+  const hero = findHero(levels[Math.min(level, levels.length - 1)]);
+  s.lastWish = { by: color, text, title: effect.title || 'Желание', flavor: effect.flavor || '', id: s.wishCount, hero };
   s.wishCount++;
   s.wisher = null;
   s.result = null;
@@ -611,6 +669,9 @@ function execOp(s, op, ctx) {
       const ts = resolveTargets(s, op.target, ctx, true);
       for (const t of ts) {
         if (ctx.budget.destroy-- <= 0) break;
+        const style = op.style || (ctx.src && ctx.src.attack) || 'magic';
+        const from = ctx.src && s.pieces[ctx.src.id] ? sqName(ctx.src.x, ctx.src.y) : null;
+        s.fx.push({ kind: 'kill', style, from, to: sqName(t.x, t.y) });
         if (t.shield > 0) { t.shield--; log(s, `🛡 ${label(t)} выдерживает удар.`, 'effect'); s.fx.push({ sq: sqName(t.x, t.y), kind: 'shield' }); continue; }
         killPiece(s, t.id, `💀 ${label(t)} ${str(op.verb, 40) || 'погибает'}.`, ctx);
       }
@@ -632,6 +693,7 @@ function execOp(s, op, ctx) {
         if (d.immune != null) t.immune = d.immune;
         if (d.triggers) t.triggers = d.triggers;
         if (d.extra) t.extra = d.extra;
+        for (const k of ['art', 'svg', 'big', 'trail', 'attack', 'quotes']) if (d[k] != null) t[k] = d[k];
         t.special = true;
         s.fx.push({ sq: sqName(t.x, t.y), kind: 'spawn' });
         log(s, `${before} превращается: ${label(t)}.`, 'effect');
@@ -698,14 +760,25 @@ function execOp(s, op, ctx) {
         }
         if (!opts.length) continue;
         const prey = opts.filter((o) => o[2]);
-        const [x, y, vid] = prey.length && Math.random() < 0.7 ? prey[rnd(prey.length)] : opts[rnd(opts.length)];
+        let pick;
+        if (prey.length && Math.random() < 0.75) pick = prey[rnd(prey.length)];
+        else if (op.seek) {
+          const foes = Object.values(s.pieces).filter((q) => q.owner !== t.owner && q.id !== t.id);
+          const dist = (x, y) => Math.min(99, ...foes.map((q) => Math.max(Math.abs(q.x - x), Math.abs(q.y - y))));
+          const free = opts.filter((o) => !o[2]).sort((a, b) => dist(a[0], a[1]) - dist(b[0], b[1]));
+          pick = free.length ? free[0] : opts[rnd(opts.length)];
+        } else pick = opts[rnd(opts.length)];
+        const [x, y, vid] = pick;
+        const fromSq = sqName(t.x, t.y);
         if (vid) {
           const v = s.pieces[vid];
+          s.fx.push({ kind: 'kill', style: t.attack || 'bite', from: fromSq, to: sqName(x, y) });
           if (v.shield > 0) { v.shield--; log(s, `🛡 ${label(v)} отбивается от ${t.name}.`, 'effect'); continue; }
-          killPiece(s, vid, `${t.icon ? t.icon + ' ' : ''}${t.name} пожирает: ${label(v)}.`, ctx);
+          killPiece(s, vid, `${t.icon ? t.icon + ' ' : ''}${t.name} ${str(op.verb, 30) || 'пожирает'}: ${label(v)}.`, ctx);
         }
         if (!s.pieces[t.id]) continue;
         s.board[t.y][t.x] = null; t.x = x; t.y = y; s.board[y][x] = t.id;
+        s.fx.push({ kind: 'fly', id: t.id, from: fromSq, to: sqName(x, y), trail: t.trail });
       }
       break;
     }
@@ -735,6 +808,36 @@ function execOp(s, op, ctx) {
       s.delayed.push({ plies: op.plies, ops: op.ops, owner: ctx.owner, label: op.label || '' });
       break;
     }
+    case 'scene': {
+      const sqs = op.at ? resolveSquares(s, { ...op.at, fallback: true }, ctx, false).map(([x, y]) => sqName(x, y)) : [];
+      const srcSq = ctx.src && s.pieces[ctx.src.id] ? sqName(ctx.src.x, ctx.src.y) : null;
+      const from = op.from === 'self' ? srcSq : op.from || null;
+      const to = op.to === 'self' ? srcSq : op.to || null;
+      if (s.fx.filter((f) => f.kind === 'scene').length < 8) s.fx.push({ kind: 'scene', effect: op.effect, sqs, from, to, color: op.color || null, art: op.art || '', svg: op.svg || '', text: op.text || '' });
+      break;
+    }
+    case 'ambient': {
+      s.ambient = (s.ambient || []).filter((a) => a.effect !== op.effect).slice(-1);
+      s.ambient.push({ effect: op.effect, ttl: op.duration || null });
+      break;
+    }
+    case 'say': {
+      const ts = resolveTargets(s, op.target || { self: true }, ctx, false);
+      for (const t of ts.slice(0, 2)) s.fx.push({ kind: 'say', sq: sqName(t.x, t.y), text: op.text, mood: op.mood || '' });
+      if (!ts.length && op.text) log(s, `💬 ${op.text}`, 'effect');
+      break;
+    }
+    case 'swap': {
+      const [a] = resolveTargets(s, op.a, ctx, true);
+      const [b] = resolveTargets(s, op.b, ctx, true).filter((q) => !a || q.id !== a.id);
+      if (!a || !b) break;
+      const as = sqName(a.x, a.y), bs = sqName(b.x, b.y);
+      [a.x, b.x] = [b.x, a.x]; [a.y, b.y] = [b.y, a.y];
+      s.board[a.y][a.x] = a.id; s.board[b.y][b.x] = b.id;
+      s.fx.push({ kind: 'fly', id: a.id, from: as, to: bs, trail: 'sparkle' }, { kind: 'fly', id: b.id, from: bs, to: as, trail: 'sparkle' });
+      log(s, `🔄 ${a.name} и ${b.name} меняются местами.`, 'effect');
+      break;
+    }
     case 'skipTurn': {
       const side = op.side === 'own' ? ctx.owner : ctx.owner === 'n' ? (Math.random() < 0.5 ? 'w' : 'b') : opp(ctx.owner);
       if (side === 'n') break;
@@ -747,7 +850,9 @@ function execOp(s, op, ctx) {
 
 /* ───────────── санитизация эффекта (из ИИ или офлайна) ───────────── */
 
-const OPS = new Set(['message', 'spawn', 'destroy', 'transform', 'buff', 'convert', 'teleport', 'wander', 'terrain', 'clearTerrain', 'delay', 'skipTurn']);
+const OPS = new Set(['message', 'spawn', 'destroy', 'transform', 'buff', 'convert', 'teleport', 'wander', 'terrain', 'clearTerrain', 'delay', 'skipTurn', 'scene', 'ambient', 'say', 'swap']);
+const cleanColor = (c) => (typeof c === 'string' && /^#[0-9a-f]{3,8}$/i.test(c.trim()) ? c.trim() : null);
+const cleanSq = (v) => (typeof v === 'string' && (v === 'self' || parseSq(v)) ? v.toLowerCase() : null);
 const KINDS = new Set(['P', 'N', 'B', 'R', 'Q', 'X']);
 const SIDES = new Set(['own', 'enemy', 'neutral', 'white', 'black', 'players', 'any']);
 
@@ -804,12 +909,15 @@ export function cleanPiece(d, depth = 0) {
   const kind = KINDS.has(d.kind) ? d.kind : 'X';
   const o = {
     kind, name: str(d.name, 28) || (BASE[kind] ? BASE[kind].name : 'Существо'),
-    icon: str(d.icon, 8) || (kind === 'X' ? '✨' : null), desc: str(d.desc, 220),
+    icon: str(d.icon, 8) || (kind === 'X' && !ART_SET.has(d.art) && !cleanSvg(d.svg) ? '✨' : null), desc: str(d.desc, 220),
     value: clampInt(d.value, 1, 9, BASE[kind] ? BASE[kind].value : 4),
     moves: cleanMoves(d.moves), extra: cleanMoves(d.extraMoves),
     shield: clampInt(d.shield, 0, 3, 0), frozen: clampInt(d.frozen, 0, 3, 0), immune: !!d.immune,
     lifetime: d.lifetime ? clampInt(d.lifetime, 2, 40, 10) : null, disobey: clampNum(d.disobey, 0, 0.6, 0),
     triggers: depth > 1 ? [] : (Array.isArray(d.triggers) ? d.triggers.map((t) => cleanTrigger(t, depth)).filter(Boolean).slice(0, 3) : []),
+    art: ART_SET.has(d.art) ? d.art : '', svg: cleanSvg(d.svg), big: !!d.big,
+    trail: TRAIL_SET.has(d.trail) ? d.trail : '', attack: STYLE_SET.has(d.attack) ? d.attack : '',
+    quotes: Array.isArray(d.quotes) ? d.quotes.map((q) => str(q, 70)).filter(Boolean).slice(0, 5) : [],
   };
   if (kind === 'X' && !o.moves.length) o.moves = [{ v: ALL, slide: false, max: 1, jump: false, mode: 'both' }];
   return o;
@@ -824,7 +932,11 @@ function cleanOps(ops, depth = 0) {
     switch (op.op) {
       case 'message': o.text = str(op.text, 200); break;
       case 'spawn': o.piece = cleanPiece(op.piece, depth); o.owner = ['own', 'enemy', 'neutral'].includes(op.owner) ? op.owner : 'own'; o.at = cleanSquares(op.at); o.count = clampInt(op.count || o.at.count, 1, 4, 1); break;
-      case 'destroy': o.target = cleanTarget(op.target); o.verb = str(op.verb, 40); break;
+      case 'destroy': o.target = cleanTarget(op.target); o.verb = str(op.verb, 40); o.style = STYLE_SET.has(op.style) ? op.style : ''; break;
+      case 'scene': if (!SCENE_SET.has(op.effect)) continue; o.effect = op.effect; if (op.at) o.at = cleanSquares(op.at); o.from = cleanSq(op.from); o.to = cleanSq(op.to); o.color = cleanColor(op.color); o.art = ART_SET.has(op.art) ? op.art : ''; o.svg = cleanSvg(op.svg); o.text = str(op.text, 60); break;
+      case 'ambient': if (!AMB_SET.has(op.effect)) continue; o.effect = op.effect; o.duration = op.duration ? clampInt(op.duration, 2, 40, 10) : 10; break;
+      case 'say': o.target = op.target ? cleanTarget(op.target) : { self: true }; o.text = str(op.text, 80); o.mood = ['angry', 'love', 'happy', 'scared', 'evil'].includes(op.mood) ? op.mood : ''; if (!o.text) continue; break;
+      case 'swap': o.a = cleanTarget(op.a); o.b = cleanTarget(op.b); break;
       case 'transform': o.target = cleanTarget(op.target); o.piece = cleanPiece(op.piece, depth); break;
       case 'buff':
         o.target = cleanTarget(op.target);
@@ -840,7 +952,7 @@ function cleanOps(ops, depth = 0) {
         break;
       case 'convert': o.target = cleanTarget(op.target); o.to = ['own', 'enemy', 'neutral', 'switch'].includes(op.to) ? op.to : 'own'; break;
       case 'teleport': o.target = cleanTarget(op.target); o.to = cleanSquares(op.to); break;
-      case 'wander': o.target = op.target ? cleanTarget(op.target) : { self: true }; o.radius = clampInt(op.radius, 1, 3, 1); o.capture = !!op.capture; break;
+      case 'wander': o.target = op.target ? cleanTarget(op.target) : { self: true }; o.radius = clampInt(op.radius, 1, 3, 1); o.capture = !!op.capture; o.seek = !!op.seek; o.verb = str(op.verb, 30); break;
       case 'terrain': if (!TERRAIN[op.kind]) continue; o.kind = op.kind; o.at = cleanSquares(op.at); o.duration = op.duration ? clampInt(op.duration, 2, 30, 8) : null; break;
       case 'clearTerrain': o.at = cleanSquares(op.at); break;
       case 'delay': o.plies = clampInt(op.plies, 1, 20, 2); o.ops = cleanOps(op.ops, depth + 1); o.label = str(op.label, 140); if (!o.ops.length) continue; break;
@@ -896,7 +1008,7 @@ export function publicState(s) {
     id: p.id, sq: sqName(p.x, p.y), owner: p.owner, kind: p.kind, name: p.name, icon: p.icon,
     desc: p.desc, value: p.value, shield: p.shield, frozen: p.frozen, immune: p.immune,
     lifetime: p.lifetime, disobey: p.disobey, special: p.special, dashUsed: p.dashUsed,
-    moveText: describeMoves(p),
+    moveText: describeMoves(p), art: p.art, svg: p.svg, big: p.big, trail: p.trail, attack: p.attack,
     triggers: p.triggers.map((t) => ({ text: t.text, when: t.when, every: t.every, chance: t.chance })),
   }));
   const terrain = [];
@@ -911,6 +1023,6 @@ export function publicState(s) {
     nextWishIn: WISH_EVERY - (s.ply % WISH_EVERY), nextWisher: s.wishCount % 2 === 0 ? 'w' : 'b',
     log: s.log.slice(-80), lastMove: s.lastMove, check, result: s.result, legal, fx: s.fx,
     skip: s.skip, delayed: s.delayed.map((d) => ({ plies: d.plies, label: d.label })), lastWish: s.lastWish,
-    terrainInfo: TERRAIN,
+    terrainInfo: TERRAIN, ambient: s.ambient || [],
   };
 }

@@ -1,3 +1,6 @@
+import { createFX } from './fx.js';
+import { artUrl } from './art.js';
+
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
@@ -99,11 +102,29 @@ function onState(m) {
   if (g.phase !== 'play') selected = null;
   if (selected && !(g.legal[selected] && controls(g.turn))) selected = null;
   render();
+  playEffects(g);
+  fx.setAmbient(g.ambient);
   if (m.reveal && g.lastWish && g.lastWish.id !== lastWishShown) {
     lastWishShown = g.lastWish.id;
     play('wish');
-    showReveal(g.lastWish);
+    const showy = (g.fx || []).some((f) => f.kind === 'scene' || f.kind === 'kill');
+    clearTimeout(onState.rt);
+    onState.rt = setTimeout(() => showReveal(g.lastWish), showy ? 2200 : 300);
   }
+}
+
+const fx = createFX(document.querySelector('.board-wrap'));
+function playEffects(g) {
+  const list = g.fx || [];
+  if (!list.length) return;
+  for (const f of list) {
+    if (!f.sq || f.kind === 'say') continue;
+    const d = squares[f.sq]; if (!d) continue;
+    const n = el('div', 'fx ' + f.kind); d.appendChild(n);
+    setTimeout(() => n.remove(), 1300);
+  }
+  fx.setFlip(flip());
+  fx.play(list, { node: (sq) => squares[sq] && squares[sq].querySelector('.pc') });
 }
 
 /* ───────────── экраны ───────────── */
@@ -141,8 +162,15 @@ function buildBoard() {
 const pieceSrc = (owner, kind) => `/pieces/${owner === 'b' ? 'b' : 'w'}${kind}.svg`;
 function pieceNode(p, extraCls = '') {
   const n = el('div', `pc ${p.owner}${p.special ? ' special' : ''}${p.frozen ? ' frozen' : ''} ${extraCls}`);
-  if (p.kind === 'X' || p.owner === 'n') {
-    n.appendChild(el('div', 'tok', p.icon || '✨'));
+  const art = p.art || p.svg ? artUrl(p.art, p.svg) : p.kind === 'X' || p.owner === 'n' ? artUrl('spirit') : null;
+  if (art) {
+    n.classList.add('has-art');
+    if (p.big) n.classList.add('big');
+    n.appendChild(el('div', 'base'));
+    const im = el('img', 'sprite'); im.src = art; im.alt = ''; im.draggable = false;
+    n.appendChild(im);
+    if (!p.art && !p.svg && p.icon) n.appendChild(el('div', 'emo', p.icon));
+    if (p.kind !== 'X' && GLYPH[p.kind]) { const k = el('div', 'kind'); k.style.backgroundImage = `url(${pieceSrc(p.owner === 'n' ? 'w' : p.owner, p.kind)})`; n.appendChild(k); }
   } else {
     const img = el('div', 'img');
     img.style.backgroundImage = `url(${pieceSrc(p.owner, p.kind)})`;
@@ -193,11 +221,6 @@ function render() {
   }
   knownIds = newIds;
   animateLastMove(g, bySq);
-  for (const f of g.fx || []) {
-    const d = squares[f.sq]; if (!d) continue;
-    const fx = el('div', 'fx ' + f.kind); d.appendChild(fx);
-    setTimeout(() => fx.remove(), 1300);
-  }
   renderBars(); renderStatus(); renderWishCard(); renderLog(); renderInfo(); renderOverlay();
 }
 
@@ -210,6 +233,7 @@ function animateLastMove(g, bySq) {
   if (!lm || key === animatedMove) return;
   animatedMove = key;
   if (lm.from === lm.to || !bySq[lm.to]) return;
+  if ((g.fx || []).some((f) => f.kind === 'fly' && f.to === lm.to)) return;
   const node = squares[lm.to] && squares[lm.to].querySelector('.pc');
   if (!node) return;
   const fx = FILES.indexOf(lm.from[0]), fy = +lm.from[1] - 1, tx = FILES.indexOf(lm.to[0]), ty = +lm.to[1] - 1;
@@ -456,6 +480,7 @@ function showReveal(w) {
     const b = el('div', 'ov-box reveal');
     b.appendChild(el('div', 'kicker', `✨ Желание ${w.by === 'w' ? 'белых' : 'чёрных'}`));
     b.appendChild(el('div', 'wish-quote', `«${w.text}»`));
+    if (w.hero && (w.hero.art || w.hero.svg)) { const im = el('img', 'hero-art'); im.src = artUrl(w.hero.art, w.hero.svg); im.alt = ''; b.appendChild(im); }
     b.appendChild(el('div', 'reveal-title', w.title));
     if (w.flavor) b.appendChild(el('p', '', w.flavor));
     const ok = el('button', 'btn primary', 'К доске'); ok.onclick = closeReveal;
@@ -463,7 +488,7 @@ function showReveal(w) {
     return b;
   });
   clearTimeout(showReveal.t);
-  showReveal.t = setTimeout(closeReveal, 9000);
+  showReveal.t = setTimeout(closeReveal, 7000);
 }
 function closeReveal() { if (!revealOpen) return; revealOpen = false; clearTimeout(showReveal.t); renderOverlay(); }
 
@@ -597,7 +622,7 @@ function buildHero() {
   const box = $('heroBoard');
   const pos = {
     a8: 'bR', c8: 'bB', e8: 'bK', f8: 'bB', h8: 'bR', a7: 'bP', b7: 'bP', c7: 'bP', f7: 'bP', g7: 'bP', h7: 'bP',
-    c6: 'bN', d6: 'bP', e5: 'bP', f6: 'X:🐉:b', c4: 'wB', e4: 'wP', d4: 'X:🎀:w', f3: 'wN',
+    c6: 'bN', d6: 'bP', e5: 'bP', f6: 'X:dragon:b', c4: 'wB', e4: 'wP', d4: 'X:girl:w', f3: 'wN', h5: 'X:kaiju:n',
     a2: 'wP', b2: 'wP', c2: 'wP', f2: 'wP', g2: 'wP', h2: 'wP', a1: 'wR', c1: 'wB', d1: 'wQ', e1: 'wK', h1: 'wR',
   };
   const terr = { d5: 'lava', g5: 'ice' };
@@ -611,7 +636,7 @@ function buildHero() {
     const v = pos[sq];
     if (v) {
       const [a, icon, o] = v.split(':');
-      d.appendChild(a === 'X' ? pieceNode({ kind: 'X', owner: o, icon }) : pieceNode({ kind: v[1], owner: v[0] }));
+      d.appendChild(a === 'X' ? pieceNode({ kind: 'X', owner: o, art: icon, big: icon !== 'girl' }) : pieceNode({ kind: v[1], owner: v[0] }));
     }
     box.appendChild(d);
   }
