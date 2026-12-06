@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Шахматы желаний</title>
+  <meta name="description" content="Шахматы, где у каждой фигуры есть характер, а каждые пять ходов сбывается любое желание. Играйте с другом онлайн.">
+  <meta name="theme-color" content="#0e0f14">
+  <meta property="og:title" content="Шахматы желаний">
+  <meta property="og:description" content="Загадай дракона, цундере или тетрадь смерти — и оно появится на доске.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;700&family=Noto+Sans+Symbols+2&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css?v=2">
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <!-- Главная -->
+  <main id="home" class="screen">
+    <section class="hero">
+      <div class="hero-mark" aria-hidden="true"><span>♞</span><i>✦</i></div>
+      <h1>Шахматы <em>желаний</em></h1>
+      <p class="lead">У каждой фигуры — свой характер. Каждые пять ходов один из игроков загадывает желание, и оно сбывается прямо на доске: дракон, цундере, тетрадь смерти — что угодно.</p>
+      <div class="start-card">
+        <label class="field">
+          <span>Ваше имя</span>
+          <input id="nameInput" maxlength="20" placeholder="Например, Магнус" autocomplete="nickname">
+        </label>
+        <button id="btnOnline" class="btn primary big">Играть с другом</button>
+        <button id="btnLocal" class="btn ghost">Вдвоём за одним экраном</button>
+        <p class="hint">Вы получите ссылку — отправьте её другу, и партия начнётся.</p>
+      </div>
+    </section>
+
+    <section class="how">
+      <div class="how-item"><b>1</b><h3>Обычные шахматы…</h3><p>Ходы, шах и мат — всё как вы привыкли. Победа — мат или падение короля.</p></div>
+      <div class="how-item"><b>2</b><h3>…с пассивками</h3><p>Пешки бьют вперёд, ладьи таранят, а взявший ферзя погибает вместе с ним.</p></div>
+      <div class="how-item"><b>3</b><h3>…и желаниями</h3><p>Каждые 5 ходов игроки по очереди пишут желание. Джинн воплощает его на доске.</p></div>
+    </section>
+
+    <section class="passives">
+      <h2>Характеры фигур</h2>
+      <div class="passive-grid" id="passiveGrid"></div>
+    </section>
+    <footer class="foot">Шахматы желаний · играйте честно, желайте смело</footer>
+  </main>
+
+  <!-- Игра -->
+  <main id="game" class="screen hidden">
+    <header class="topbar">
+      <button class="logo" id="toHome" title="На главную"><span>♞</span> Шахматы <em>желаний</em></button>
+      <div class="top-actions">
+        <button class="chip" id="btnInvite" title="Скопировать ссылку-приглашение"><span class="dot"></span><span id="roomCode">-----</span></button>
+        <button class="icon-btn" id="btnRules" title="Правила">?</button>
+        <button class="icon-btn" id="btnSound" title="Звук">🔊</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <section class="board-col">
+        <div class="player-bar" id="barTop"></div>
+        <div class="board-wrap">
+          <div class="board" id="board"></div>
+          <div class="board-overlay hidden" id="overlay"></div>
+        </div>
+        <div class="player-bar" id="barBottom"></div>
+      </section>
+
+      <aside class="side">
+        <div class="card status-card">
+          <div class="status-line" id="statusLine">Подключение…</div>
+          <div class="wish-meter">
+            <div class="pips" id="pips"></div>
+            <span id="wishNext"></span>
+          </div>
+        </div>
+
+        <div class="card wish-card hidden" id="wishCard">
+          <div class="wish-head">
+            <h3>✨ Ваше желание</h3>
+            <span class="timer" id="wishTimer">2:00</span>
+          </div>
+          <textarea id="wishText" maxlength="200" rows="3" placeholder="Напишите что угодно: «дракон, который охраняет моего короля»…"></textarea>
+          <div class="ideas" id="ideas"></div>
+          <div class="wish-actions">
+            <button class="btn ghost small" id="btnSkipWish">Пропустить</button>
+            <button class="btn primary" id="btnWish">Загадать</button>
+          </div>
+        </div>
+
+        <div class="card info-card" id="infoCard">
+          <div class="info-empty">Нажмите на фигуру или клетку, чтобы узнать о ней.</div>
+        </div>
+
+        <div class="card log-card">
+          <h3>Летопись</h3>
+          <ol class="log" id="log"></ol>
+        </div>
+
+        <div class="side-actions">
+          <button class="btn ghost small" id="btnResign">Сдаться</button>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <!-- Модальные окна -->
+  <div class="modal hidden" id="rulesModal" role="dialog" aria-modal="true" aria-labelledby="rulesTitle">
+    <div class="modal-box wide">
+      <button class="close" data-close>×</button>
+      <h2 id="rulesTitle">Правила</h2>
+      <p>Обычные шахматные правила: шах, мат, рокировка, взятие на проходе, превращение пешки. Партию выигрывает тот, кто поставит мат или сразит вражеского короля.</p>
+      <h3>Пассивки фигур</h3>
+      <div class="passive-grid compact" id="rulesPassives"></div>
+      <h3>Желания</h3>
+      <p>После каждого 5-го хода игра замирает, и один из игроков загадывает желание — первыми белые, затем по очереди. Можно написать что угодно. Джинн воплотит желание: призовёт существ, превратит фигуры, изменит местность, наложит проклятия или отложенные эффекты. Короли неуязвимы для желаний, а желание, которое мгновенно решило бы партию, мироздание отвергнет.</p>
+      <h3>Местность</h3>
+      <ul class="terrain-list" id="terrainList"></ul>
+      <h3>Значки на фигурах</h3>
+      <ul class="terrain-list">
+        <li><span class="badge-demo">🛡</span> Щит — отражает взятие и трескается.</li>
+        <li><span class="badge-demo">❄</span> Заморозка — фигура пропускает свои ходы.</li>
+        <li><span class="badge-demo">⌛</span> Временная — исчезнет через указанное число ходов.</li>
+        <li><span class="badge-demo">✦</span> Неуязвимость — фигуру нельзя взять.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="modal hidden" id="promoModal" role="dialog" aria-modal="true">
+    <div class="modal-box promo">
+      <h3>Превращение пешки</h3>
+      <div class="promo-row" id="promoRow"></div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+
+  <script src="/app.js?v=2" type="module"></script>
+</body>
+</html>

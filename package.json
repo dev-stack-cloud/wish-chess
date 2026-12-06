@@ -1,0 +1,18 @@
+{
+  "name": "wish-chess",
+  "version": "1.0.0",
+  "description": "Шахматы желаний: шахматы с пассивными способностями фигур и желаниями, которые сбываются на доске.",
+  "type": "module",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node server/selftest.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "ws": "^8.18.0"
+  }
+}
